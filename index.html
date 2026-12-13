@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#175cd3"><meta name="description" content="EUR/USD 5-minute RSI and EMA signal analyzer"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><title>EUR/USD Signal Analyzer</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#172033;background:#f4f6fa}
+body{margin:0;padding:18px}.wrap{max-width:760px;margin:auto}.card{background:white;border:1px solid #e1e6ef;border-radius:16px;padding:18px;margin:12px 0;box-shadow:0 3px 14px #18233a0a}
+h1{font-size:23px;margin:4px 0}h2{font-size:17px;margin:0 0 12px}
+p{line-height:1.55;color:#526078}.muted{font-size:13px;color:#6b7485}
+label{display:block;font-weight:600;margin:12px 0 6px}
+input{box-sizing:border-box;width:100%;padding:12px;border:1px solid #cbd3df;border-radius:9px;font-size:16px}
+button{background:#175cd3;color:white;border:0;border-radius:10px;padding:12px 16px;font-size:15px;font-weight:650;cursor:pointer;margin-top:12px}
+button.secondary{background:#eaf0fb;color:#174ea6}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}
+.signal{font-size:30px;font-weight:800;letter-spacing:.5px}.wait{color:#9a6700}.up{color:#16834a}.down{color:#c33232}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.metric{background:#f5f7fb;border-radius:10px;padding:12px}.metric b{display:block;font-size:19px;margin-top:4px}
+.status{padding:10px;border-radius:9px;background:#f1f5fb;color:#40516c;font-size:14px;white-space:pre-wrap}
+ul{padding-left:20px;line-height:1.6}
+</style>
+</head>
+<body><main class="wrap">
+<div class="card">
+<h1>EUR/USD Signal Analyzer</h1>
+<p>৫ মিনিটের ক্যান্ডেল • RSI(14) + EMA(9/21) • UP / DOWN / WAIT</p>
+<p class="muted">এটি একটি পরীক্ষামূলক বিশ্লেষক; কোনো ট্রেড নিজে খুলবে না এবং লাভের নিশ্চয়তা দেয় না।</p>
+</div>
+<div class="card">
+<h2>১) Market data সংযোগ</h2>
+<p>লাইভ ৫-মিনিটের Forex candle আনতে Twelve Data API key লাগবে। তাদের সাইটে অ্যাকাউন্ট খুলে API key নাও।</p>
+<label for="key">Twelve Data API Key</label>
+<input id="key" type="password" autocomplete="off" placeholder="এখানে নিজের API key বসাও">
+<div class="row">
+<button id="run">ডেটা আনো ও বিশ্লেষণ করো</button>
+<button class="secondary" id="clear">Key মুছো</button>
+</div>
+<p class="muted">API key শুধু এই পেজ থেকে সরাসরি Twelve Data-তে পাঠানো হয়; Quotex login/password/OTP কখনো দেবে না।</p>
+<div id="status" class="status">এখনো ডেটা আনা হয়নি।</div>
+</div>
+<div class="card">
+<h2>২) সর্বশেষ বিশ্লেষণ</h2>
+<div id="signal" class="signal wait">WAIT</div>
+<p id="reason">ডেটা এলে এখানে সিগন্যালের কারণ দেখাবে।</p>
+<div class="grid">
+<div class="metric">সর্বশেষ দাম<b id="price">—</b></div>
+<div class="metric">RSI (14)<b id="rsi">—</b></div>
+<div class="metric">EMA (9)<b id="ema9">—</b></div>
+<div class="metric">EMA (21)<b id="ema21">—</b></div>
+</div>
+<p class="muted" id="updated">—</p>
+</div>
+<div class="card">
+<h2>সিগন্যালের নিয়ম</h2>
+<ul>
+<li><b>UP:</b> EMA 9, EMA 21-এর ওপরে; RSI ৫০–৭০; সর্বশেষ close EMA 9-এর ওপরে।</li>
+<li><b>DOWN:</b> EMA 9, EMA 21-এর নিচে; RSI ৩০–৫০; সর্বশেষ close EMA 9-এর নিচে।</li>
+<li><b>WAIT:</b> শর্ত মেলে না, ডেটা অপর্যাপ্ত, অথবা বাজার অতিরিক্ত overbought/oversold।</li>
+</ul>
+<p class="muted">এগুলো সাধারণ technical-indicator নিয়ম, প্রমাণিত prediction নয়। Signal পাওয়ার পরও demo account-এ পর্যবেক্ষণ করো। OTC দামের সঙ্গে এই Real Market feed মিলবে না।</p>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function ema(values, period){
+ let k=2/(period+1), out=Array(values.length).fill(null), seed=values.slice(0,period).reduce((a,b)=>a+b,0)/period;
+ out[period-1]=seed;
+ for(let i=period;i<values.length;i++) out[i]=values[i]*k+out[i-1]*(1-k);
+ return out;
+}
+function rsi(values, period=14){
+ if(values.length<=period) return null;
+ let gains=0,losses=0;
+ for(let i=1;i<=period;i++){let d=values[i]-values[i-1]; if(d>0)gains+=d;else losses-=d;}
+ let ag=gains/period, al=losses/period;
+ for(let i=period+1;i<values.length;i++){let d=values[i]-values[i-1];ag=(ag*(period-1)+Math.max(d,0))/period;al=(al*(period-1)+Math.max(-d,0))/period;}
+ if(al===0)return 100;
+ return 100-(100/(1+ag/al));
+}
+async function analyze(){
+ const key=$('key').value.trim();
+ if(!key){$('status').textContent='আগে Twelve Data API key দাও।';return;}
+ $('run').disabled=true;$('status').textContent='ডেটা আনা হচ্ছে…';
+ try{
+  const url='https://api.twelvedata.com/time_series?symbol=EUR/USD&interval=5min&outputsize=100&apikey='+encodeURIComponent(key);
+  const res=await fetch(url); const data=await res.json();
+  if(!res.ok||data.status==='error'||!data.values) throw new Error(data.message||'ডেটা পাওয়া যায়নি। API key ও quota পরীক্ষা করো।');
+  const candles=data.values.slice().reverse();
+  const closes=candles.map(x=>Number(x.close)).filter(Number.isFinite);
+  if(closes.length<30)throw new Error('যথেষ্ট candle পাওয়া যায়নি।');
+  const e9=ema(closes,9),e21=ema(closes,21),rv=rsi(closes,14),last=closes.at(-1),a=e9.at(-1),b=e21.at(-1);
+  let sig='WAIT',cls='wait',why='EMA ও RSI-এর শর্ত একসঙ্গে মেলেনি; ট্রেড না করাই ভালো।';
+  if(a>b&&rv>=50&&rv<=70&&last>a){sig='UP';cls='up';why='EMA 9 > EMA 21, RSI ৫০–৭০ এবং দাম EMA 9-এর ওপরে। এটি শুধু bullish setup, নিশ্চিত পূর্বাভাস নয়।';}
+  else if(a<b&&rv>=30&&rv<50&&last<a){sig='DOWN';cls='down';why='EMA 9 < EMA 21, RSI ৩০–৫০ এবং দাম EMA 9-এর নিচে। এটি শুধু bearish setup, নিশ্চিত পূর্বাভাস নয়।';}
+  $('signal').textContent=sig;$('signal').className='signal '+cls;$('reason').textContent=why;
+  $('price').textContent=last.toFixed(5);$('rsi').textContent=rv===null?'—':rv.toFixed(2);
+  $('ema9').textContent=a.toFixed(5);$('ema21').textContent=b.toFixed(5);
+  $('updated').textContent='সর্বশেষ candle: '+candles.at(-1).datetime+' • API থেকে প্রাপ্ত সময়';
+  $('status').textContent='সফলভাবে '+closes.length+'টি ৫-মিনিটের candle বিশ্লেষণ করা হয়েছে। প্রতি বার বোতাম চাপলে নতুন ডেটা আনা হবে।';
+ }catch(e){$('status').textContent='সমস্যা: '+e.message;$('signal').textContent='WAIT';$('signal').className='signal wait';$('reason').textContent='ডেটা যাচাই করা যায়নি। এখন কোনো ট্রেড সিগন্যাল নেই।';}
+ finally{$('run').disabled=false;}
+}
+$('run').addEventListener('click',analyze);
+$('clear').addEventListener('click',()=>{$('key').value='';$('status').textContent='Key মুছে ফেলা হয়েছে।';});
+setInterval(()=>{if(document.visibilityState==='visible' && $('key').value.trim()) analyze();},300000);
+if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+</script></body></html>
